@@ -36,7 +36,7 @@ const updateStick = (e) => {
     y /= len;
   }
   this.touchMove.x = x;
-  this.touchMove.y = y;
+  this.touchMove.y = -y;
   this.touchMove.active = true;
   stickKnob.style.left = `${50 + x * 35}%`;
   stickKnob.style.top = `${50 + y * 35}%`;
