@@ -12,7 +12,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+
     steps:
       - uses: actions/checkout@v4
 
@@ -20,6 +21,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
       - name: Install FFmpeg
         run: |
@@ -35,11 +41,41 @@ jobs:
       - name: Check game audio
         run: node tools/sounds.mjs check
 
-      - name: Build game
+      - name: Build web game
         run: npm run build
 
-      - uses: actions/upload-artifact@v4
+      - name: Configure Android
+        run: |
+          npm install --no-save --package-lock=false @capacitor/core@7 @capacitor/android@7 @capacitor/cli@7
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.ah11l.smallmagic",
+            "appName": "Small Magic",
+            "webDir": "dist"
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Build APK and AAB
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug bundleDebug
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
         with:
           name: small-magic-web-build
           path: dist/
           if-no-files-found: error
+
+      - name: Upload Android files
+        uses: actions/upload-artifact@v4
+        with:
+          name: small-magic-android
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/bundle/debug/*.aab
+          if-no-files-found: error
+          
