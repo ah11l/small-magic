@@ -13,9 +13,88 @@ export class Input {
     this.padLook = 1;    // how fast the right stick turns the view, as a part of how it was made
     this.hush = false;   // buttons held from before (a menu was up) do nothing until all are let go
     this.sensitivity = 0.0022;
+    this.touchMove = { x: 0, y: 0, active: false };
+this.touchLook = { x: 0, y: 0 };
+this.touchButtons = new Set();
+this.touchPressed = new Set();
     this.override = null; // scripted input for captures
     this.lockable = true;
     const typing = () => document.activeElement?.tagName === 'INPUT';
+    const moveZone = document.getElementById('move-zone');
+const stickBase = document.getElementById('stick-base');
+const stickKnob = document.getElementById('stick-knob');
+const lookZone = document.getElementById('look-zone');
+
+const updateStick = (e) => {
+  const rect = stickBase.getBoundingClientRect();
+  const radius = rect.width / 2;
+  let x = (e.clientX - rect.left - radius) / radius;
+  let y = (e.clientY - rect.top - radius) / radius;
+  const len = Math.hypot(x, y);
+  if (len > 1) {
+    x /= len;
+    y /= len;
+  }
+  this.touchMove.x = x;
+  this.touchMove.y = y;
+  this.touchMove.active = true;
+  stickKnob.style.left = `${50 + x * 35}%`;
+  stickKnob.style.top = `${50 + y * 35}%`;
+};
+
+moveZone?.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  moveZone.setPointerCapture(e.pointerId);
+  updateStick(e);
+});
+
+moveZone?.addEventListener('pointermove', (e) => {
+  if (this.touchMove.active) updateStick(e);
+});
+
+const stopMove = () => {
+  this.touchMove.x = 0;
+  this.touchMove.y = 0;
+  this.touchMove.active = false;
+  if (stickKnob) {
+    stickKnob.style.left = '50%';
+    stickKnob.style.top = '50%';
+  }
+};
+
+moveZone?.addEventListener('pointerup', stopMove);
+moveZone?.addEventListener('pointercancel', stopMove);
+
+let lookPointer = null;
+
+lookZone?.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  lookPointer = e.pointerId;
+  lookZone.setPointerCapture(e.pointerId);
+});
+
+lookZone?.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== lookPointer) return;
+  this.touchLook.x += e.movementX;
+  this.touchLook.y += e.movementY;
+});
+
+const stopLook = () => { lookPointer = null; };
+lookZone?.addEventListener('pointerup', stopLook);
+lookZone?.addEventListener('pointercancel', stopLook);
+
+document.querySelectorAll('.mobile-btn').forEach((btn) => {
+  const action = btn.dataset.action;
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    this.touchButtons.add(action);
+    this.touchPressed.add(action);
+  });
+  const release = () => this.touchButtons.delete(action);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointercancel', release);
+});
     const down = (e) => {
       if (typing()) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'Tab', 'AltLeft', 'AltRight'].includes(e.code)) e.preventDefault();
@@ -112,6 +191,35 @@ export class Input {
       this.pad.a = btn(0); this.pad.l3 = btn(10);
       if (rx || ry || pl > 0.01 || s.any) s.device = 'pad';
     }
+
+    if (this.touchMove.active) {
+      s.move = { x: this.touchMove.x, y: this.touchMove.y };
+      s.device = 'touch';
+    }
+
+    s.look.x += this.touchLook.x * this.sensitivity;
+    s.look.y += this.touchLook.y * this.sensitivity;
+    this.touchLook.x = 0;
+    this.touchLook.y = 0;
+
+    if (this.touchButtons.has('jump')) s.jumpHeld = true;
+    if (this.touchPressed.has('jump')) s.jump = true;
+    if (this.touchButtons.has('dash')) s.sprint = true;
+    if (this.touchPressed.has('dash')) s.dash = true;
+    if (this.touchPressed.has('spell')) s.spell = 1;
+    if (this.touchPressed.has('view')) s.view = true;
+    if (this.touchPressed.has('pause')) s.pause = true;
+
+    if (this.touchButtons.has('magic')) {
+      s.cast = true;
+      this.touchMagicWasDown = true;
+    } else if (this.touchMagicWasDown) {
+      s.cast = false;
+      this.touchMagicWasDown = false;
+    }
+
+    if (this.touchPressed.size > 0) s.any = true;
+    this.touchPressed.clear();
     return s;
   }
 }
